@@ -5,7 +5,7 @@ import { verifyTryout, type Tryout } from '../desk/trials.js';
 
 const MAGIC = Buffer.from('KRC1');
 const HASH = 32;
-const MAX_METADATA = 180 * 1024;
+export const MAX_METADATA = 180 * 1024;
 const MAX_RECEIPT = MAX_SOURCE_BYTES + MAX_METADATA + MAX_DELIVERIES * 80 + 128;
 
 class Reader {
@@ -150,5 +150,5 @@ export function reopenReceipt(file: Buffer) {
   if (!verdict.outcome.confirmed || verdict.outcome.fingerprint !== document.determination) {
     throw new RangeError('复算结论与签发记录不一致');
   }
-  return {...verdict, participant:document.participant, receipt:digest(file).toString('hex')};
+  return {...verdict, sources, participant:document.participant, receipt:digest(file).toString('hex')};
 }

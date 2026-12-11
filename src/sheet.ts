@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 
 const MAGIC = Buffer.from('SKT1');
-const HEADER = 11;
-const ROW = 14;
+export const SHEET_HEADER_BYTES = 11;
+export const SHEET_RECORD_BYTES = 14;
 const DIGEST = 32;
 const MAX_PIECES = 512;
 
@@ -53,14 +53,14 @@ export function packSheet(sheet: Sheet): Buffer {
   const index = ['A', 'B', 'C'].indexOf(sheet.layer);
   integer(index, '贴纸层次', 0, 2);
   verifyPieces(sheet.pieces);
-  const body = Buffer.alloc(HEADER + ROW * sheet.pieces.length);
+  const body = Buffer.alloc(SHEET_HEADER_BYTES + SHEET_RECORD_BYTES * sheet.pieces.length);
   MAGIC.copy(body);
   body.writeUInt16LE(sheet.edition, 4);
   body.writeUInt8(index, 6);
   body.writeUInt16LE(sheet.pieces.length, 7);
-  body.writeUInt16LE(ROW, 9);
+  body.writeUInt16LE(SHEET_RECORD_BYTES, 9);
   for (const [pos, piece] of sheet.pieces.entries()) {
-    const start = HEADER + pos * ROW;
+    const start = SHEET_HEADER_BYTES + pos * SHEET_RECORD_BYTES;
     body.writeUInt16LE(piece.id, start);
     body.writeInt16LE(piece.x, start + 2);
     body.writeInt16LE(piece.y, start + 4);
@@ -72,12 +72,12 @@ export function packSheet(sheet: Sheet): Buffer {
 }
 
 export function openSheet(file: Buffer): Sheet {
-  if (file.length < HEADER + ROW + DIGEST || !file.subarray(0, 4).equals(MAGIC)) {
+  if (file.length < SHEET_HEADER_BYTES + SHEET_RECORD_BYTES + DIGEST || !file.subarray(0, 4).equals(MAGIC)) {
     throw new RangeError('缺少完整的贴纸层文件头');
   }
   const count = integer(file.readUInt16LE(7), '部件数量', 1, MAX_PIECES);
-  const size = HEADER + count * ROW;
-  if (file.readUInt16LE(9) !== ROW || file.length !== size + DIGEST) {
+  const size = SHEET_HEADER_BYTES + count * SHEET_RECORD_BYTES;
+  if (file.readUInt16LE(9) !== SHEET_RECORD_BYTES || file.length !== size + DIGEST) {
     throw new RangeError('贴纸层记录长度不符');
   }
   if (!digest(file.subarray(0, size)).equals(file.subarray(size))) {
@@ -87,7 +87,7 @@ export function openSheet(file: Buffer): Sheet {
   const index = integer(file[6]!, '贴纸层次', 0, 2);
   const layers = ['A', 'B', 'C'] as const;
   const pieces: Piece[] = [];
-  for (let pos = HEADER; pos < size; pos += ROW) {
+  for (let pos = SHEET_HEADER_BYTES; pos < size; pos += SHEET_RECORD_BYTES) {
     if (file.readUInt16LE(pos + 12) !== 0) {
       throw new RangeError('发现不支持的部件格式标记');
     }

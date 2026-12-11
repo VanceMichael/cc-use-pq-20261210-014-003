@@ -8,12 +8,12 @@ export interface Board {
   required: Record<Layer, number[]>;
 }
 
-interface Placement extends Piece {
+export interface Placement extends Piece {
   layer: Layer;
   origin: string;
 }
 
-interface Rejection {
+export interface Rejection {
   layer: Layer;
   id: number;
   reason: 'outside-board' | 'unknown-piece' | 'missing-piece' | 'same-layer-overlap' |

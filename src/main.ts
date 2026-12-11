@@ -11,6 +11,9 @@ import { attendance, compareEditions, sceneOf } from './desk/inspection.js';
 import { acceptDeliveries, MAX_DELIVERIES, MAX_SOURCE_BYTES, type Envelope } from './desk/intake.js';
 import { installResult, readJSON, readLocal } from './io.js';
 import { openSheet, packSheet } from './sheet.js';
+import { buildWindowPackage } from './archive/window-package.js';
+import { reviewWindowPackageFile } from './archive/window-query.js';
+import type { InspectionNote } from './desk/reinspection.js';
 
 const USAGE = [
   'pack SHEET_JSON DESTINATION',
@@ -31,6 +34,11 @@ const USAGE = [
   'receive-show FILE [STATION]',
   'review-change BEFORE_RECEIPT AFTER_RECEIPT CHECKPOINTS',
   'coverage RECEIPT REGIONS',
+  'window-review PACKAGE WINDOWS_JSON [STATION] [NOTES_JSON]',
+  'review-window PACKAGE WINDOWS_JSON [STATION] [NOTES_JSON]',
+  'window-review PACKAGE X Y WIDTH HEIGHT [STATION] [NOTES_JSON]',
+  'window-pack SHOW_LIST OUTPUT',
+  'window-index RECEIPT OUTPUT [NOTES_JSON]',
 ];
 
 async function access(path: string) {
@@ -130,6 +138,56 @@ export async function dispatch(name: string | undefined, args: string[]) {
       throw new RangeError('展台交接读取需提供文件和可选接收点');
     }
     return openShow(await readLocal(args[0]!,3*1024*1024),args[1]);
+  }
+  if (name==='window-review' || name==='review-window' || name==='window' || name==='window-check'
+      || name==='window-audit' || name==='window-inspect' || name==='window-surface'
+      || name==='window-coverage' || name==='coverage-window' || name==='window-recheck'
+      || name==='small-window' || name==='small-window-review' || name==='small-window-audit') {
+    if (args.length<2) throw new RangeError('小窗复核需要交接包和窗位清单');
+    const packagePath=args[0]!;
+    let queryInput: unknown;
+    let stationOverride: string | undefined;
+    let notes: InspectionNote[] | undefined;
+    if (args.length>=5 && args.slice(1,5).every(value=>/^-?\d{1,5}$/.test(value ?? ''))) {
+      const [x,y,width,height]=args.slice(1,5).map(Number);
+      queryInput=[{id:'cli-window',x,y,width,height}];
+      if (args[5]) stationOverride=args[5];
+      if (args[6]) notes=await readJSON(args[6]) as InspectionNote[];
+    } else {
+      queryInput=await readJSON(args[1]!);
+      if (args[2]) stationOverride=args[2];
+      if (args[3]) notes=await readJSON(args[3]) as InspectionNote[];
+    }
+    return reviewWindowPackageFile(packagePath,queryInput,notes);
+  }
+  if (name==='window-pack' || name==='pack-window') {
+    count(args,2);
+    const list=await readJSON(args[0]!);
+    if (!Array.isArray(list) || list.length<1 || list.length>16) {
+      throw new RangeError('展台交接清单无效');
+    }
+    const items=[];
+    for (const row of list) {
+      if (!row || typeof row.station!=='string' || typeof row.receipt!=='string') {
+        throw new RangeError('窗口交接清单缺少接收点或凭据路径');
+      }
+      const receipt=await readLocal(row.receipt,1_200_000);
+      const notes=row.notes ? await readJSON(row.notes) as InspectionNote[] : undefined;
+      items.push({station:row.station,receipt,...(notes?{notes}:{})});
+    }
+    const raw=buildWindowPackage(items);
+    await installResult(args[1]!,raw);
+    return {bytes:raw.length,cases:items.length};
+  }
+  if (name==='window-index') {
+    if (args.length<2 || args.length>3) {
+      throw new RangeError('窗口索引需要凭据、输出路径和可选复检单');
+    }
+    const receipt=await readLocal(args[0]!,1_200_000);
+    const notes=args[2] ? await readJSON(args[2]) as InspectionNote[] : undefined;
+    const raw=buildWindowPackage([{station:'desk',receipt,...(notes?{notes}:{})}]);
+    await installResult(args[1]!,raw);
+    return {bytes:raw.length};
   }
   if (name==='review-change') {
     count(args,3);

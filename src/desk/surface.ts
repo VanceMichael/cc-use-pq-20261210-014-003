@@ -102,6 +102,8 @@ export function surveySurface(plan:Assembly,area:Window) {
   return {edition:plan.edition,area,bare,visible,strips};
 }
 
+export type SurveySurface = ReturnType<typeof surveySurface>;
+
 export function pickSurface(plan:Assembly,x:number,y:number) {
   const result=surveySurface(plan,{x,y,width:1,height:1});
   const visible=result.visible[0]??null;
